@@ -8,7 +8,7 @@ import { brandonGrotesque, dDin } from "./fonts";
 export const metadata: Metadata = {
   metadataBase: new URL("https://mycentralasia.com"),
   title: {
-    default: "MyCentralAsia | History, Cuisine, Culture & Silk Road Expeditions",
+    default: "My Central Asia | History, Cuisine, Culture & Silk Road Expeditions",
     template: "%s | MyCentralAsia.com",
   },
   description:
@@ -24,8 +24,8 @@ export const metadata: Metadata = {
   ],
   openGraph: {
     type: "website",
-    siteName: "MyCentralAsia.com",
-    title: "MyCentralAsia | Digital Platform for Central Asian Culture & Travel",
+    siteName: "My Central Asia",
+    title: "My Central Asia | Digital Platform for Central Asian Culture & Travel",
     description:
       "Explore Central Asian history, traditional recipes, regional dispatches, and high-altitude expeditions.",
     url: "https://mycentralasia.com",
@@ -52,7 +52,7 @@ export default function RootLayout({
         url: "https://mycentralasia.com",
         logo: {
           "@type": "ImageObject",
-          url: "https://mycentralasia.com/mycentralAsia.svg",
+          url: "https://mycentralasia.com/icon.svg",
         },
         sameAs: [
           "https://instagram.com/mycentralasia.co",
