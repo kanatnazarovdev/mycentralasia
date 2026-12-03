@@ -1,16 +1,10 @@
-import { createClient } from "@sanity/client";
+import { getCliClient } from "sanity/cli";
 
-const client = createClient({
-  projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID || "rgsy2l30",
-  dataset: process.env.NEXT_PUBLIC_SANITY_DATASET || "production",
-  apiVersion: "2026-03-24",
-  token: 'skYSSdkw0iZ7MARNx543e00lfy001N2WOsn7dgd4tRK5XmB9OUz31zt3untxIz5cg3qpGSpM9sAHTAFosAtbgPycb667Owqe3PYj3q1HY74zGT9dQF4BdY5BoqhnbYunAdDgE7bGoE96NC5GqOiebTiEn6OaMo1YcCQlyDcxewgcInDHNyDZ', // Editor/Write token from sanity.io/manage
-  useCdn: false,
-});
+const client = getCliClient({ apiVersion: "2026-03-24" });
 
 const post = {
   _id: "journal-kyrgyzstan-10-to-14-day-expedition-guide",
-  _type: "post", // Change to "article" or "journal" if your schema uses a different document name
+  _type: "journal",
   title: "Kyrgyzstan Expedition Planning & Logistics: What 10 to 14 Days Really Entails",
   slug: {
     _type: "slug",
@@ -170,13 +164,8 @@ const post = {
 };
 
 async function run() {
-  if (!process.env.SANITY_API_WRITE_TOKEN) {
-    console.error("Missing SANITY_API_WRITE_TOKEN in your environment.");
-    process.exit(1);
-  }
-
   const result = await client.createOrReplace(post);
-  console.log("Published journal post to Sanity:", result._id);
+  console.log("Published journal post to Sanity:", result._id, "as type:", result._type);
 }
 
 run().catch((err) => {

@@ -6,5 +6,9 @@ export const dynamic = "force-static";
 export { metadata, viewport } from "next-sanity/studio";
 
 export default function StudioPage() {
-  return <NextStudio config={config} />;
+  return (
+    <div className="fixed inset-0 z-50 h-screen w-screen overflow-hidden bg-[#101112]">
+      <NextStudio config={config} />
+    </div>
+  );
 }

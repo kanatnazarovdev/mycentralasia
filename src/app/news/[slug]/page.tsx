@@ -2,15 +2,15 @@ import React from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, ChevronRight } from "lucide-react";
 import { createClient } from "next-sanity";
 import { PortableText } from "@portabletext/react";
 import { ARTICLES } from "@/data/centralAsiaData";
 import CountryFlag from "@/components/layout/CountryFlag";
 import JsonLd from "@/components/seo/JsonLd";
+import ArticleActionBar from "@/components/news/ArticleActionBar";
 
 export const revalidate = 60;
-
 export const dynamicParams = true;
 
 const sanityClient = createClient({
@@ -34,8 +34,16 @@ interface SanityArticle {
   publishedAt?: string;
   excerpt?: string;
   seoKeywords?: string[];
+  coverImageUrl?: string;
+  coverImageAlt?: string;
+  coverImageCaption?: string;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   body?: any[];
+}
+
+interface RelatedDispatch {
+  title: string;
+  slug: string;
 }
 
 const ALL_SLUGS_QUERY = `
@@ -53,12 +61,29 @@ const SINGLE_ARTICLE_QUERY = `
     country,
     countryCode,
     category,
-    readTime,
-    "author": coalesce(author->name, author, "MyCentralAsia Editorial"),
+    "readTime": coalesce(readTime, readingTime, "6 MIN READ"),
+    "author": coalesce(author->name, author, "My Central Asia Editorial"),
     "publishedAt": coalesce(publishedAt, _createdAt),
     excerpt,
     seoKeywords,
-    "body": coalesce(body, content)
+    "coverImageUrl": coalesce(coverImage.asset->url, mainImage.asset->url, image.asset->url),
+    "coverImageAlt": coalesce(coverImage.alt, mainImage.alt, title),
+    "coverImageCaption": coalesce(coverImage.caption, mainImage.caption),
+    "body": coalesce(body, content)[] {
+      ...,
+      _type == "image" => {
+        ...,
+        "url": asset->url
+      }
+    }
+  }
+`;
+
+const RELATED_DISPATCHES_QUERY = `
+  *[_type in ["post", "article", "journal"] && defined(slug.current) && slug.current != $slug]
+  | order(coalesce(publishedAt, _createdAt) desc)[0..3] {
+    title,
+    "slug": slug.current
   }
 `;
 
@@ -91,17 +116,20 @@ async function getArticleBySlug(slug: string) {
         countryCode: sanityPost.countryCode || inferred.countryCode,
         category: sanityPost.category || "FIELD JOURNAL",
         readTime: sanityPost.readTime || "6 MIN READ",
-        author: sanityPost.author || "MyCentralAsia Editorial",
+        author: sanityPost.author || "My Central Asia Editorial",
         publishedAt: sanityPost.publishedAt
           ? new Date(sanityPost.publishedAt).toLocaleDateString("en-US", {
               month: "short",
               day: "numeric",
               year: "numeric",
             })
-          : "RECENT DISPATCH",
+          : "Recent Dispatch",
         isoDate: sanityPost.publishedAt,
         excerpt: sanityPost.excerpt || "",
         seoKeywords: sanityPost.seoKeywords,
+        coverImageUrl: sanityPost.coverImageUrl,
+        coverImageAlt: sanityPost.coverImageAlt || sanityPost.title,
+        coverImageCaption: sanityPost.coverImageCaption,
         body: sanityPost.body,
         content: [] as string[],
       };
@@ -117,6 +145,9 @@ async function getArticleBySlug(slug: string) {
     source: "local" as const,
     ...local,
     isoDate: local.publishedAt,
+    coverImageUrl: undefined,
+    coverImageAlt: local.title,
+    coverImageCaption: undefined,
     body: undefined,
   };
 }
@@ -159,6 +190,7 @@ export async function generateMetadata({
       description: article.excerpt,
       url: `https://mycentralasia.com/news/${article.slug}`,
       publishedTime: article.isoDate,
+      ...(article.coverImageUrl ? { images: [article.coverImageUrl] } : {}),
     },
   };
 }
@@ -169,7 +201,13 @@ export default async function ArticlePage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const article = await getArticleBySlug(slug);
+  const [article, relatedPosts] = await Promise.all([
+    getArticleBySlug(slug),
+    sanityClient
+      .fetch<RelatedDispatch[]>(RELATED_DISPATCHES_QUERY, { slug })
+      .catch(() => []),
+  ]);
+
   if (!article) notFound();
 
   const articleSchema = {
@@ -179,9 +217,10 @@ export default async function ArticlePage({
     description: article.excerpt,
     datePublished: article.isoDate,
     mainEntityOfPage: `https://mycentralasia.com/news/${article.slug}`,
+    ...(article.coverImageUrl ? { image: [article.coverImageUrl] } : {}),
     author: {
       "@type": "Organization",
-      name: article.author || "MyCentralAsia Editorial",
+      name: article.author || "My Central Asia Editorial",
     },
     publisher: {
       "@type": "Organization",
@@ -189,98 +228,184 @@ export default async function ArticlePage({
     },
   };
 
+  const tickerLinks =
+    relatedPosts.length > 0
+      ? relatedPosts
+      : ARTICLES.filter((a) => a.slug !== slug)
+          .slice(0, 4)
+          .map((a) => ({ title: a.title, slug: a.slug }));
+
   return (
-    <article className="mx-auto max-w-4xl px-6 sm:px-8 py-16">
+    <div className="bg-[#F5F1E8] text-[#101D2E] min-h-screen">
       <JsonLd data={articleSchema} />
 
-      <Link
-        href="/news"
-        className="inline-flex items-center gap-2 font-mono text-[11px] tracking-[0.18em] text-[#101D2E]/60 hover:text-[#101D2E] mb-10"
-      >
-        <ArrowLeft className="h-3.5 w-3.5" />
-        <span>BACK TO ALL DISPATCHES</span>
-      </Link>
+      {/* NYT-Style Section Ribbon Bar */}
+      <div className="border-b border-[#101D2E]/15 bg-[#EBE4D5]/55">
+        <div className="mx-auto max-w-6xl px-6 sm:px-8 py-2.5 flex items-center gap-6 overflow-x-auto no-scrollbar text-xs">
+          <Link
+            href="/news"
+            className="shrink-0 inline-flex items-center gap-1.5 font-bold tracking-tight text-[#101D2E] hover:text-[#B84A27] transition-colors"
+          >
+            <CountryFlag code={article.countryCode} />
+            <span>{article.country} Journal</span>
+            <ChevronRight className="h-3.5 w-3.5 text-[#101D2E]/50" />
+          </Link>
 
-      <header className="border-b border-[#101D2E]/15 pb-8">
-        <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] tracking-[0.2em] text-[#101D2E]/75">
-          <CountryFlag code={article.countryCode} />
-          <span>{article.country.toUpperCase()}</span>
-          <span>•</span>
-          <span>{article.category}</span>
-          <span>•</span>
-          <span className="text-[#101D2E]/60">{article.readTime}</span>
+          <div className="flex items-center gap-5 text-[#101D2E]/75 whitespace-nowrap">
+            {tickerLinks.map((item) => (
+              <Link
+                key={item.slug}
+                href={`/news/${item.slug}`}
+                className="hover:text-[#101D2E] hover:underline underline-offset-4 transition-colors truncate max-w-[260px]"
+              >
+                {item.title}
+              </Link>
+            ))}
+          </div>
         </div>
+      </div>
 
-        <h1 className="mt-5 font-serif text-3xl sm:text-5xl text-[#101D2E] leading-tight">
-          {article.title}
-        </h1>
+      {/* Main NYT Editorial Article Container */}
+      <article className="pt-12 pb-24">
+        {/* Wider Header Column */}
+        <header className="mx-auto max-w-4xl px-6 sm:px-8">
+          <div className="mb-3 font-mono text-[10px] tracking-[0.22em] text-[#B84A27] uppercase">
+            {article.category}
+          </div>
 
-        {article.subtitle && (
-          <p className="mt-4 text-lg text-[#101D2E]/75 font-light leading-relaxed">
-            {article.subtitle}
-          </p>
-        )}
+          <h1 className="font-serif italic font-bold text-4xl sm:text-5xl lg:text-[54px] leading-[1.1] tracking-[-0.015em] text-[#101D2E]">
+            {article.title}
+          </h1>
 
-        <div className="mt-6 flex items-center justify-between font-mono text-[10px] tracking-[0.18em] text-[#101D2E]/50">
-          <span>BY {article.author.toUpperCase()}</span>
-          <span>PUBLISHED {article.publishedAt.toUpperCase()}</span>
-        </div>
-      </header>
+          {article.subtitle && (
+            <p className="mt-5 font-serif text-xl sm:text-2xl leading-[1.45] font-normal text-[#101D2E]/75 max-w-3xl">
+              {article.subtitle}
+            </p>
+          )}
 
-      <div className="mt-10 space-y-6 text-base sm:text-lg text-[#101D2E]/85 leading-relaxed font-light">
-        {article.source === "sanity" && article.body ? (
-          <PortableText
-            value={article.body}
-            components={{
-              block: {
-                h2: ({ children }) => (
-                  <h2 className="pt-6 font-serif text-2xl sm:text-3xl font-normal text-[#101D2E] border-b border-[#101D2E]/15 pb-2">
-                    {children}
-                  </h2>
-                ),
-                h3: ({ children }) => (
-                  <h3 className="pt-4 font-serif text-xl sm:text-2xl font-normal text-[#101D2E]">
-                    {children}
-                  </h3>
-                ),
-                blockquote: ({ children }) => (
-                  <blockquote className="my-8 border-l-2 border-[#B84A27] bg-white/70 p-6 font-serif text-lg text-[#101D2E]">
-                    {children}
-                  </blockquote>
-                ),
-                normal: ({ children }) => <p>{children}</p>,
-              },
-            }}
+          {/* Share & LocalStorage Bookmark Bar */}
+          <ArticleActionBar
+            slug={article.slug}
+            title={article.title}
+            category={article.category}
+            country={article.country}
+            publishedAt={article.publishedAt}
+            readTime={article.readTime}
           />
-        ) : (
-          article.content.map((paragraph, index) => (
-            <p key={index}>{paragraph}</p>
-          ))
-        )}
-      </div>
+        </header>
 
-      <div className="mt-14 border border-[#101D2E]/20 bg-white/80 p-8">
-        <div className="font-mono text-[10px] tracking-[0.22em] text-[#B84A27] uppercase">
-          EXPERIENCE THIS REGION FIRSTHAND
+        {/* Wide Lead Visual */}
+        {article.coverImageUrl && (
+          <figure className="mx-auto max-w-6xl px-6 sm:px-8 mt-4 mb-12">
+            <div className="overflow-hidden border border-[#101D2E]/15 bg-[#101D2E]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={article.coverImageUrl}
+                alt={article.coverImageAlt}
+                className="w-full max-h-[620px] object-cover"
+              />
+            </div>
+            {(article.coverImageCaption || article.coverImageAlt) && (
+              <figcaption className="mt-2.5 text-xs leading-relaxed text-[#101D2E]/60">
+                {article.coverImageCaption || article.coverImageAlt}
+              </figcaption>
+            )}
+          </figure>
+        )}
+
+        {/* Wider Centered Byline & Serif Body Column */}
+        <div className="mx-auto max-w-4xl px-6 sm:px-8">
+          {/* NYT Byline Block */}
+          <div className="mb-8 border-b border-[#101D2E]/10 pb-5">
+            <div className="text-sm font-bold text-[#101D2E]">
+              By {article.author}
+            </div>
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#101D2E]/60">
+              <span>Reporting from {article.country}</span>
+              <span>·</span>
+              <time dateTime={article.isoDate}>{article.publishedAt}</time>
+            </div>
+          </div>
+
+          {/* Editorial Body Copy */}
+          <div className="font-serif text-lg sm:text-[21px] leading-[1.75] text-[#101D2E]/92 space-y-6">
+            {article.source === "sanity" && article.body ? (
+              <PortableText
+                value={article.body}
+                components={{
+                  types: {
+                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                    image: ({ value }: { value: any }) =>
+                      value?.url ? (
+                        <figure className="my-10">
+                          <div className="overflow-hidden border border-[#101D2E]/15 bg-[#101D2E]">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={value.url}
+                              alt={value.alt || article.title}
+                              className="w-full max-h-[540px] object-cover"
+                            />
+                          </div>
+                          {value.caption && (
+                            <figcaption className="mt-2 font-sans text-xs text-[#101D2E]/60">
+                              {value.caption}
+                            </figcaption>
+                          )}
+                        </figure>
+                      ) : null,
+                  },
+                  block: {
+                    h2: ({ children }) => (
+                      <h2 className="pt-6 font-serif font-bold text-2xl sm:text-3xl leading-snug text-[#101D2E]">
+                        {children}
+                      </h2>
+                    ),
+                    h3: ({ children }) => (
+                      <h3 className="pt-4 font-serif font-bold text-xl sm:text-2xl text-[#101D2E]">
+                        {children}
+                      </h3>
+                    ),
+                    blockquote: ({ children }) => (
+                      <blockquote className="my-8 border-l-2 border-[#101D2E] pl-5 font-serif italic text-xl sm:text-2xl text-[#101D2E]/85">
+                        {children}
+                      </blockquote>
+                    ),
+                    normal: ({ children }) => <p>{children}</p>,
+                  },
+                }}
+              />
+            ) : (
+              article.content.map((paragraph, index) => (
+                <p key={index}>{paragraph}</p>
+              ))
+            )}
+          </div>
+
+          {/* Editorial Expedition Footer Note */}
+          <aside className="mt-14 border-t-2 border-[#101D2E] bg-[#EBE4D5]/65 p-8">
+            <div className="font-mono text-[10px] tracking-[0.22em] text-[#B84A27] uppercase">
+              FIELD EXPEDITIONS
+            </div>
+            <h2 className="mt-1.5 font-serif font-bold text-2xl text-[#101D2E]">
+              Plan a Custom Silk Road &amp; Mountain Expedition
+            </h2>
+            <p className="mt-2 font-sans text-sm text-[#101D2E]/75 leading-relaxed">
+              Our field operations partner, WildInKyrgyzstan.com, organizes
+              private high-altitude horse treks, culinary journeys, and
+              cross-border Central Asian itineraries.
+            </p>
+            <a
+              href="https://www.wildinkyrgyzstan.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-5 inline-flex items-center gap-2 bg-[#101D2E] px-5 py-2.5 font-mono text-[11px] font-semibold tracking-[0.18em] text-[#F5F1E8] uppercase hover:bg-[#B84A27] hover:text-white transition-colors"
+            >
+              <span>EXPLORE EXPEDITIONS</span>
+              <ArrowUpRight className="h-4 w-4" />
+            </a>
+          </aside>
         </div>
-        <h2 className="mt-2 font-serif text-2xl text-[#101D2E]">
-          Plan a Custom Silk Road &amp; Mountain Expedition
-        </h2>
-        <p className="mt-2 text-sm text-[#101D2E]/75 font-light leading-relaxed">
-          Our field operations partner, WildInKyrgyzstan.com, organizes private
-          high-altitude horse treks, culinary journeys, and cross-border
-          Central Asian itineraries.
-        </p>
-        <a
-          href="https://www.wildinkyrgyzstan.com"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-5 inline-flex items-center gap-2 bg-[#101D2E] px-5 py-3 font-mono text-[11px] font-semibold tracking-[0.18em] text-[#F5F1E8] uppercase hover:bg-[#B84A27] hover:text-white transition-colors"
-        >
-          <span>EXPLORE EXPEDITIONS</span>
-          <ArrowUpRight className="h-4 w-4" />
-        </a>
-      </div>
-    </article>
+      </article>
+    </div>
   );
 }

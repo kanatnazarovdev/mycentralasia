@@ -8,14 +8,32 @@ import { Menu, X } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 
 interface HeaderProps {
-  lang: string;
+  lang?: string;
 }
 
-export default function Header({ lang }: HeaderProps) {
+export default function Header({ lang = "en" }: HeaderProps) {
   const [isScrolled, setIsScrolled] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
   const pathname = usePathname() || "";
   const router = useRouter();
-  const [isOpen, setIsOpen] = useState(false);
+
+  useEffect(() => {
+    const handleScroll = () => setIsScrolled(window.scrollY > 50);
+    window.addEventListener("scroll", handleScroll);
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, []);
+  if (pathname === "/studio" || pathname.startsWith("/studio/")) {
+    return null;
+  }
+  // Hide header completely inside Sanity Studio (must stay AFTER all hooks)
+  const isStudio =
+    pathname === "/studio" ||
+    pathname.startsWith("/studio/") ||
+    pathname === `/${lang}/studio` ||
+    pathname.startsWith(`/${lang}/studio/`) ||
+    /(^|\/)studio(\/|$)/.test(pathname);
+
+  if (isStudio) return null;
 
   // Normalize current path by removing trailing slashes
   const cleanCurrentPath = pathname.replace(/\/$/, "");
@@ -50,27 +68,10 @@ export default function Header({ lang }: HeaderProps) {
     setIsOpen(false);
   };
 
-  useEffect(() => {
-    const handleScroll = () => setIsScrolled(window.scrollY > 50);
-    window.addEventListener("scroll", handleScroll);
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
-
-  // Hide header inside Sanity Studio
-  const isStudio =
-    pathname.startsWith(`/${lang}/studio`) || pathname.startsWith("/studio");
-  if (isStudio) return null;
-
-  // The 2 Main Pages
   const navItems = [
-     {
+    {
       id: "jol-ai",
-      label:
-        lang === "de"
-          ? "Jol AI"
-          : lang === "es"
-            ? "Jol AI"
-            : "Jol AI",
+      label: "Jol AI",
       href: `/chat`,
     },
     {
@@ -104,16 +105,14 @@ export default function Header({ lang }: HeaderProps) {
     <>
       <nav
         className={`fixed top-0 w-full z-[60] transition-all duration-500 py-3 h-[90px] flex items-center
-        ${
-          shouldBeActive
+        ${shouldBeActive
             ? "bg-[#0F0E0D]/95 backdrop-blur-md border-b border-white/10 text-[#FAF8F5]"
             : "bg-transparent text-[#FAF8F5]"
-        }`}
+          }`}
       >
         <div className="max-w-7xl mx-auto px-6 w-full flex items-center justify-between">
           {/* Brand Logo with Tunduk Icon */}
           <Link href={`/${lang}`} className="z-[70] flex items-center gap-3">
-            {/* Minimalist Kyrgyz Tunduk Crest */}
             <div className="w-8 h-8 rounded-full border border-amber-500/80 flex items-center justify-center relative">
               <div className="w-6 h-6 border border-white/40 rounded-full flex items-center justify-center">
                 <div className="w-[1px] h-full bg-amber-500/80 rotate-45 absolute" />
@@ -125,7 +124,7 @@ export default function Header({ lang }: HeaderProps) {
             </span>
           </Link>
 
-          {/* Desktop Navigation (2 Items Only) */}
+          {/* Desktop Navigation */}
           <div className="hidden md:flex items-center gap-10 font-ddin font-bold">
             {navItems.map((item) => {
               const itemCleanHref = item.href.replace(/\/$/, "");
@@ -137,11 +136,10 @@ export default function Header({ lang }: HeaderProps) {
                 <Link
                   key={item.id}
                   href={item.href}
-                  className={`uppercase tracking-[0.2em] text-[12px] transition-colors relative py-2 ${
-                    isNavActive
+                  className={`uppercase tracking-[0.2em] text-[12px] transition-colors relative py-2 ${isNavActive
                       ? "text-amber-400 after:absolute after:bottom-0 after:left-0 after:w-full after:h-[2px] after:bg-amber-400"
                       : "text-[#FAF8F5]/80 hover:text-amber-400"
-                  }`}
+                    }`}
                 >
                   {item.label}
                 </Link>
@@ -149,38 +147,35 @@ export default function Header({ lang }: HeaderProps) {
             })}
           </div>
 
-          {/* Right Actions: Language Switcher & Request Invitation CTA */}
+          {/* Right Actions: Language Switcher & Mobile Trigger */}
           <div className="flex items-center gap-5">
             <div className="hidden md:flex items-center gap-2 mr-2 border-r border-white/10 pr-4 font-ddin">
               <button
                 onClick={() => toggleLanguage("en")}
-                className={`text-[11px] font-bold tracking-widest transition-colors ${
-                  lang === "en"
+                className={`text-[11px] font-bold tracking-widest transition-colors ${lang === "en"
                     ? "text-amber-400"
                     : "text-white/40 hover:text-white"
-                }`}
+                  }`}
               >
                 EN
               </button>
               <span className="text-white/20">|</span>
               <button
                 onClick={() => toggleLanguage("es")}
-                className={`text-[11px] font-bold tracking-widest transition-colors ${
-                  lang === "es"
+                className={`text-[11px] font-bold tracking-widest transition-colors ${lang === "es"
                     ? "text-amber-400"
                     : "text-white/40 hover:text-white"
-                }`}
+                  }`}
               >
                 ES
               </button>
               <span className="text-white/20">|</span>
               <button
                 onClick={() => toggleLanguage("de")}
-                className={`text-[11px] font-bold tracking-widest transition-colors ${
-                  lang === "de"
+                className={`text-[11px] font-bold tracking-widest transition-colors ${lang === "de"
                     ? "text-amber-400"
                     : "text-white/40 hover:text-white"
-                }`}
+                  }`}
               >
                 DE
               </button>
@@ -207,46 +202,40 @@ export default function Header({ lang }: HeaderProps) {
             exit={{ opacity: 0, y: -20 }}
             className="fixed inset-0 bg-[#0F0E0D] z-[55] flex flex-col justify-start pt-28 pb-12 px-8 overflow-y-auto font-ddin text-[#FAF8F5]"
           >
-            {/* Language Switcher */}
             <div className="flex gap-6 mb-8 border-b border-white/10 pb-6">
               <button
                 onClick={() => toggleLanguage("en")}
-                className={`text-lg font-bold tracking-widest ${
-                  lang === "en" ? "text-amber-400" : "text-white/40"
-                }`}
+                className={`text-lg font-bold tracking-widest ${lang === "en" ? "text-amber-400" : "text-white/40"
+                  }`}
               >
                 English
               </button>
               <button
                 onClick={() => toggleLanguage("es")}
-                className={`text-lg font-bold tracking-widest ${
-                  lang === "es" ? "text-amber-400" : "text-white/40"
-                }`}
+                className={`text-lg font-bold tracking-widest ${lang === "es" ? "text-amber-400" : "text-white/40"
+                  }`}
               >
                 Español
               </button>
               <button
                 onClick={() => toggleLanguage("de")}
-                className={`text-lg font-bold tracking-widest ${
-                  lang === "de" ? "text-amber-400" : "text-white/40"
-                }`}
+                className={`text-lg font-bold tracking-widest ${lang === "de" ? "text-amber-400" : "text-white/40"
+                  }`}
               >
                 Deutsch
               </button>
             </div>
 
-            {/* Mobile Nav Links */}
             <div className="flex flex-col gap-6">
               {navItems.map((item) => (
                 <Link
                   key={item.id}
                   href={item.href}
                   onClick={() => setIsOpen(false)}
-                  className={`text-3xl font-bold uppercase tracking-wider ${
-                    pathname.includes(`/${item.id}`)
+                  className={`text-3xl font-bold uppercase tracking-wider ${pathname.includes(`/${item.id}`)
                       ? "text-amber-400"
                       : "text-white hover:text-amber-400"
-                  }`}
+                    }`}
                 >
                   {item.label}
                 </Link>
