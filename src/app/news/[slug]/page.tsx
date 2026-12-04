@@ -246,12 +246,12 @@ export default async function ArticlePage({
             href="/news"
             className="shrink-0 inline-flex items-center gap-1.5 font-bold tracking-tight text-[#101D2E] hover:text-[#B84A27] transition-colors"
           >
-            <CountryFlag code={article.countryCode} />
-            <span>{article.country} Journal</span>
+            <span> Journal</span>
             <ChevronRight className="h-3.5 w-3.5 text-[#101D2E]/50" />
+            <CountryFlag code={article.countryCode} />
           </Link>
 
-          <div className="flex items-center gap-5 text-[#101D2E]/75 whitespace-nowrap">
+          {/* <div className="flex items-center gap-5 text-[#101D2E]/75 whitespace-nowrap">
             {tickerLinks.map((item) => (
               <Link
                 key={item.slug}
@@ -261,7 +261,7 @@ export default async function ArticlePage({
                 {item.title}
               </Link>
             ))}
-          </div>
+          </div> */}
         </div>
       </div>
 
